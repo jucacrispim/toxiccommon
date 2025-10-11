@@ -15,7 +15,7 @@ description = "toxiccommon: Shared functionalities for toxicbuild"
 readme = "README.md"
 
 dependencies = [
-    'toxicbuild-core>=0.10.0',
+    'toxiccore>=0.13.2',
     'aiozk>=0.30.0',
     'pytz>=2025.2',
     'asyncamqp>=0.1.7',
