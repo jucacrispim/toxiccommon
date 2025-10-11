@@ -12,6 +12,12 @@ system_packages:
 extra_indexes:
   - 'https://pypi.poraodojuca.dev'
 
+branches:
+  - master
+  - bug-*
+  - feature-*
+  - refactor-*
+
 
 steps:
   - name: setup test env
