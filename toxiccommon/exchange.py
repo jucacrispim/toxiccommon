@@ -263,7 +263,7 @@ class Exchange(LoggerMixin):
             if self.bind_publisher:
                 await self.bind(routing_key, channel=channel)
 
-            message = json.dumps(message)
+            message = json.dumps(message).encode()
 
             properties = {}
 
