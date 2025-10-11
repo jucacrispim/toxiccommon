@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-# Copyright 2018, 2023 Juca Crispim <juca@poraodojuca.net>
+# Copyright 2018, 2023 Juca Crispim <juca@poraodojuca.dev>
 
 # This file is part of toxicbuild.
 
@@ -135,7 +135,7 @@ class Exchange(LoggerMixin):
 
     def __init__(self, name, connection, exchange_type, durable=False,
                  bind_publisher=True, exclusive_consumer_queue=False):
-        """Constructor for :class:`~toxicbuid.core.exchange.Exchange`
+        """Constructor for :class:`~toxiccommon.exchange.Exchange`
 
         :param name: The exchange's name.
         :param connection: An instance of
