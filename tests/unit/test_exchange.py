@@ -270,7 +270,7 @@ class ExchangeTest(TestCase):
         channel = await self.exchange.connection.protocol.channel()
         queue_name = 'bla'
         self.queue_info = await channel.queue_declare(
-            queue_name, durable=False,
+            queue_name, durable=True,
             exclusive=False,
             auto_delete=False)
 
@@ -278,7 +278,7 @@ class ExchangeTest(TestCase):
 
         try:
             await channel.queue_declare(
-                queue_name, durable=False,
+                queue_name, durable=True,
                 exclusive=False,
                 passive=True)
             exists = True

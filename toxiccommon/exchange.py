@@ -196,7 +196,13 @@ class Exchange(LoggerMixin):
 
     async def _declare_queue(self, queue_name, channel):
 
-        durable = self.durable and not self.exclusive_consumer_queue
+        if not self.durable and not self.exclusive_consumer_queue:
+            msg = ('Queue {} is non-durable and non-exclusive. RabbitMQ 4.x '
+                   'does not allow this. Forcing durable queue.'.format(
+                       queue_name))
+            self.log(msg, level='warning')
+
+        durable = not self.exclusive_consumer_queue
         self.queue_info = await channel.queue_declare(
             queue_name, durable=durable,
             exclusive=self.exclusive_consumer_queue,
