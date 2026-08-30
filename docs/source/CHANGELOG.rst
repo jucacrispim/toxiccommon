@@ -1,6 +1,13 @@
 Changelog
 =========
 
+* v0.12.0
+
+  - Replace the HTTP API in ``NotificationsClient``/``NotificationInterface``
+    with a TCP connection based on ``toxiccore.BaseToxicClient``. The client
+    now talks to the toxicnotifications TCP server using the ``request2server``
+    action/body protocol, removing the HTTP transport.
+
 * v0.11.0
 
   - Compatibility with RabbitMQ 4.x: non-exclusive queues are now always
