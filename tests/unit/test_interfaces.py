@@ -115,98 +115,103 @@ class BaseInterfaceTest(TestCase):
         self.assertNotEqual(a, b)
 
 
+class NotificationsClientTest(TestCase):
+
+    @async_test
+    async def test_request2server(self):
+        client = interfaces.NotificationsClient('localhost', 8345)
+        client.settings = MagicMock()
+        client.settings.NOTIFICATIONS_TOKEN = 'asdf123'
+        client.write = AsyncMock()
+        client.get_response = AsyncMock()
+        client.get_response.return_value = {
+            'body': {'notifications': []}, 'code': 0}
+
+        r = await client.request2server('list-notifications',
+                                        {'repository_id': None})
+        data = client.write.call_args[0][0]
+        self.assertEqual(data['action'], 'list-notifications')
+        self.assertEqual(data['token'], 'asdf123')
+        self.assertEqual(r, {'notifications': []})
+
+
 class NotificationTest(TestCase):
 
     def setUp(self):
         self.notification = interfaces.NotificationInterface
         self.notification.settings = MagicMock()
-        self.notification.settings.NOTIFICATIONS_API_TOKEN = 'asdf123'
+        self.notification.settings.NOTIFICATIONS_HOST = 'localhost'
+        self.notification.settings.NOTIFICATIONS_PORT = 8345
+        self.notification.settings.NOTIFICATIONS_USES_SSL = False
+        self.notification.settings.VALIDATE_CERT_NOTIFICATIONS = False
+        self.client = MagicMock()
+        self.client.request2server = AsyncMock()
+        self.client.__aenter__ = AsyncMock(return_value=self.client)
+        self.client.__aexit__ = AsyncMock(return_value=False)
+        patcher = patch.object(interfaces, 'NotificationsClient',
+                               return_value=self.client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_get_headers(self):
-        expected = {'Authorization': 'token: {}'.format(
-            self.notification.settings.NOTIFICATIONS_API_TOKEN)}
-        returned = self.notification._get_headers()
-        self.assertEqual(expected, returned)
+    async def _assert_request(self, action, expected_body):
+        self.client.request2server.assert_awaited_once()
+        call_args = self.client.request2server.await_args
+        self.assertEqual(call_args.args[0], action)
+        self.assertEqual(call_args.args[1], expected_body)
 
-    @patch.object(interfaces.requests, 'get', AsyncMock(
-        spec=interfaces.requests.get))
     @async_test
     async def test_list_no_repo(self):
-        r = MagicMock()
-        interfaces.requests.get.return_value = r
-        r.json.return_value = {'notifications': [{'name': 'bla'}]}
+        self.client.request2server.return_value = {
+            'notifications': [{'name': 'bla'}]}
 
         r = await self.notification.list()
         self.assertEqual(r[0].name, 'bla')
+        await self._assert_request('list-notifications',
+                                   {'repository_id': None})
 
-    @patch.object(interfaces.requests, 'get', AsyncMock(
-        spec=interfaces.requests.get))
     @async_test
     async def test_list_for_repo(self):
-        r = MagicMock()
         obj_id = 'fake-obj-id'
-        interfaces.requests.get.return_value = r
-        r.json.return_value = {'notifications': [{'name': 'bla'}]}
+        self.client.request2server.return_value = {
+            'notifications': [{'name': 'bla'}]}
 
         r = await self.notification.list(obj_id)
         self.assertEqual(r[0].name, 'bla')
+        await self._assert_request('list-notifications',
+                                   {'repository_id': obj_id})
 
-    @patch.object(interfaces.requests, 'post', AsyncMock(
-        spec=interfaces.requests.post))
     @async_test
     async def test_enable(self):
         obj_id = 'fake-obj-id'
         notif_name = 'slack-notification'
         config = {'webhook_url': 'https://somewebhook.url'}
-        expected_config = {'webhook_url': 'https://somewebhook.url',
-                           'repository_id': obj_id}
-        expected_url = '{}/{}'.format(self.notification.api_url(),
-                                      notif_name)
+        expected_body = {'name': notif_name,
+                         'repository_id': obj_id,
+                         'webhook_url': 'https://somewebhook.url'}
+
         await self.notification.enable(obj_id, notif_name, **config)
-        called_url = interfaces.requests.post.call_args[0][0]
-        called_config = json.loads(
-            interfaces.requests.post.call_args[1]['data'])
+        await self._assert_request('enable-notification', expected_body)
 
-        self.assertEqual(expected_url, called_url)
-        self.assertEqual(expected_config, called_config)
-
-    @patch.object(interfaces.requests, 'delete', AsyncMock(
-        spec=interfaces.requests.delete))
     @async_test
     async def test_disable(self):
         obj_id = 'fake-obj-id'
         notif_name = 'slack-notification'
-        expected_config = {'repository_id': obj_id}
-        expected_url = '{}/{}'.format(self.notification.api_url(),
-                                      notif_name)
+        expected_body = {'name': notif_name, 'repository_id': obj_id}
+
         await self.notification.disable(obj_id, notif_name)
-        called_url = interfaces.requests.delete.call_args[0][0]
-        called_config = json.loads(
-            interfaces.requests.delete.call_args[1]['data'])
+        await self._assert_request('disable-notification', expected_body)
 
-        self.assertEqual(expected_url, called_url)
-        self.assertEqual(expected_config, called_config)
-
-    @patch.object(interfaces.requests, 'put', AsyncMock(
-        spec=interfaces.requests.put))
     @async_test
     async def test_update(self):
         obj_id = 'fake-obj-id'
         notif_name = 'slack-notification'
-
-        expected_url = '{}/{}'.format(self.notification.api_url(),
-                                      notif_name)
         config = {'webhook_url': 'https://somewebhook.url'}
-        expected_config = {'webhook_url': 'https://somewebhook.url',
-                           'repository_id': obj_id}
+        expected_body = {'name': notif_name,
+                         'repository_id': obj_id,
+                         'webhook_url': 'https://somewebhook.url'}
 
         await self.notification.update(obj_id, notif_name, **config)
-        called_url = interfaces.requests.put.call_args[0][0]
-        called_config = json.loads(
-            interfaces.requests.put.call_args[1]['data'])
-
-        self.assertEqual(expected_url, called_url)
-        self.assertEqual(expected_config, called_config)
+        await self._assert_request('update-notification', expected_body)
 
 
 class BaseHoleInterfaceTest(TestCase):

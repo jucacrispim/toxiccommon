@@ -22,7 +22,7 @@ import datetime
 import importlib
 import json
 
-from toxiccore import requests
+from toxiccore import BaseToxicClient
 from toxiccore.utils import string2datetime
 from .client import get_hole_client
 from .utils import is_datetime, format_datetime, get_hole_client_settings
@@ -127,42 +127,60 @@ class BaseInterface:
             kw[key] = obj_id
 
 
+class NotificationsClient(BaseToxicClient):
+    """Client for the toxicnotifications server (TCP)."""
+
+    settings = None
+
+    def __init__(self, *args, **kwargs):
+        kwargs['use_ssl'] = kwargs.get('use_ssl', False)
+        kwargs['validate_cert'] = kwargs.get('validate_cert', False)
+        super().__init__(*args, **kwargs)
+
+    async def request2server(self, action, body):
+        """Performs a request to the notifications server.
+
+        :param action: The action to perform on the server.
+        :param body: The body of the request.
+        """
+        token = self.settings.NOTIFICATIONS_TOKEN
+        data = {'action': action, 'body': body, 'token': token}
+        await self.write(data)
+        response = await self.get_response()
+        return response['body']
+
+
 class NotificationInterface(BaseInterface):
-    """Integration with the notifications api."""
+    """Integration with the notifications server (TCP)."""
 
     def __init__(self, ordered_kwargs):
         super().__init__(None, ordered_kwargs)
 
     @classmethod
-    def api_url(cls):
-        return getattr(cls.settings, 'NOTIFICATIONS_API_URL', None)
-
-    @classmethod
-    def api_token(cls):
-        return getattr(cls.settings, 'NOTIFICATIONS_API_TOKEN', None)
-
-    @classmethod
-    def _get_headers(cls):
-        return {'Authorization': 'token: {}'.format(cls.api_token())}
-
-    @classmethod
-    def _get_notif_url(cls, notif_name):
-        url = '{}/{}'.format(cls.api_url(), notif_name)
-        return url
+    def _get_client(cls):
+        client_settings = {
+            'host': getattr(cls.settings, 'NOTIFICATIONS_HOST', None),
+            'port': getattr(cls.settings, 'NOTIFICATIONS_PORT', None),
+            'use_ssl': getattr(cls.settings, 'NOTIFICATIONS_USES_SSL', False),
+            'validate_cert': getattr(
+                cls.settings, 'VALIDATE_CERT_NOTIFICATIONS', False),
+        }
+        client = NotificationsClient(**client_settings)
+        client.settings = cls.settings
+        return client
 
     @classmethod
     async def list(cls, obj_id=None):
         """Lists all the notifications available.
 
-        :param obj_id: The of of an repository. If not None, the notifications
-          will return the values of the configuration for that repository."""
-
-        url = '{}/list/'.format(cls.api_url())
-        if obj_id:
-            url += obj_id
-        headers = cls._get_headers()
-        r = await requests.get(url, headers=headers)
-        notifications = r.json()['notifications']
+        :param obj_id: The id of an repository. If not None, the
+          notifications will return the values of the configuration for
+          that repository.
+        """
+        body = {'repository_id': obj_id}
+        async with cls._get_client() as client:
+            r = await client.request2server('list-notifications', body)
+        notifications = r['notifications']
         ret = [cls(n) for n in notifications]
         return ret
 
@@ -175,41 +193,33 @@ class NotificationInterface(BaseInterface):
         :param config: A dictionary with the config values for the
           notification.
         """
-
-        url = cls._get_notif_url(notif_name)
-        config['repository_id'] = repo_id
-        headers = cls._get_headers()
-        r = await requests.post(url, headers=headers, data=json.dumps(config))
-        return r
+        body = {'name': notif_name, 'repository_id': repo_id, **config}
+        async with cls._get_client() as client:
+            await client.request2server('enable-notification', body)
 
     @classmethod
     async def disable(cls, repo_id, notif_name):
         """Disables a notification for a given repository.
 
-        :param repo_id: The id of the repository to enable the notification.
+        :param repo_id: The id of the repository to disable the notification.
         :param notif_name: The name of the notification.
         """
-        url = cls._get_notif_url(notif_name)
-        config = {'repository_id': repo_id}
-        headers = cls._get_headers()
-        r = await requests.delete(url, headers=headers,
-                                  data=json.dumps(config))
-        return r
+        body = {'name': notif_name, 'repository_id': repo_id}
+        async with cls._get_client() as client:
+            await client.request2server('disable-notification', body)
 
     @classmethod
     async def update(cls, repo_id, notif_name, **config):
         """Updates a notification for a given repository.
 
-        :param repo_id: The id of the repository to enable the notification.
+        :param repo_id: The id of the repository to update the notification.
         :param notif_name: The name of the notification.
         :param config: A dictionary with the new config values for the
           notification.
         """
-        url = cls._get_notif_url(notif_name)
-        config['repository_id'] = repo_id
-        headers = cls._get_headers()
-        r = await requests.put(url, headers=headers, data=json.dumps(config))
-        return r
+        body = {'name': notif_name, 'repository_id': repo_id, **config}
+        async with cls._get_client() as client:
+            await client.request2server('update-notification', body)
 
 
 class BaseHoleInterface(BaseInterface):
