@@ -1,7 +1,7 @@
 Changelog
 =========
 
-* v0.13.1
+* v0.12.1
 
   - Update toxiccore to 0.13.3
 
