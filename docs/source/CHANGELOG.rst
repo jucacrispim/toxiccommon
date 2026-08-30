@@ -1,6 +1,10 @@
 Changelog
 =========
 
+* v0.13.1
+
+  - Update toxiccore to 0.13.3
+
 * v0.12.0
 
   - Replace the HTTP API in ``NotificationsClient``/``NotificationInterface``
