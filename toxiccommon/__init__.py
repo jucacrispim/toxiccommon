@@ -3,7 +3,7 @@
 from .coordination import ToxicZKClient
 from .interfaces import BaseInterface
 
-__version__ = '0.12.1'
+__version__ = '0.12.2'
 
 
 async def common_setup(settings):

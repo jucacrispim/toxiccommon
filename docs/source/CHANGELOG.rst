@@ -3,6 +3,10 @@ Changelog
 
 * v0.12.1
 
+  - Fix handling of external request code updates requests
+
+* v0.12.1
+
   - Update toxiccore to 0.13.3
 
 * v0.12.0

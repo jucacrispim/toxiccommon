@@ -532,6 +532,28 @@ class RepositoryTest(TestCase):
         self.assertEqual(resp, 'repo-request-code-update')
 
     @async_test
+    async def test_request_code_update_with_external(self):
+        external = {'url': 'http://ext.url', 'name': 'owner:branch',
+                    'branch': 'feature', 'into': 'master'}
+        called = {}
+
+        async def r2s(action, body):
+            called['action'] = action
+            called['body'] = body
+            return 'repo-request-code-update'
+
+        async def get_client(requester):
+            cl = await get_client_mock(requester, 'repo-request-code-update')
+            cl.request2server = r2s
+            return cl
+
+        self.repository.get_client = get_client
+
+        await self.repository.request_code_update(external=external)
+        self.assertEqual(called['action'], 'repo-request-code-update')
+        self.assertEqual(called['body']['external'], external)
+
+    @async_test
     async def test_add_envvars(self):
         self.repository.get_client = lambda requester: get_client_mock(
             requester, 'repo-add-envvars')

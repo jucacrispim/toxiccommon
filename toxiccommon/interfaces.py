@@ -701,7 +701,8 @@ class RepositoryInterface(BaseHoleInterface):
 
         with await self.get_client(self.requester) as client:
             resp = await client.repo_request_code_update(
-                repo_name_or_id=self.id, repo_branches=repo_branches)
+                repo_name_or_id=self.id, repo_branches=repo_branches,
+                external=external)
 
         return resp
 
