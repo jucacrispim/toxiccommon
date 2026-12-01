@@ -202,6 +202,129 @@ class ExchangeTest(TestCase):
             await channel.close()
 
     @async_test
+    async def test_declare_queue_with_arguments(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-args', self.conn, 'topic', bind_publisher=False,
+            exclusive_consumer_queue=True)
+        queue_name = 'test-declared-queue'
+        arguments = {'x-expires': 60000, 'x-max-length': 1000,
+                     'x-overflow': 'drop-head'}
+        try:
+            await self.exchange.declare_queue(queue_name, durable=False,
+                                              exclusive=False,
+                                              auto_delete=False,
+                                              arguments=arguments)
+            self.assertTrue(self.exchange.exchange_declared)
+            self.assertTrue(self.exchange.is_declared(queue_name))
+            size = await self.exchange.get_queue_size(queue_name)
+            self.assertEqual(size, 0)
+        finally:
+            await self.exchange.queue_delete(queue_name)
+
+    @async_test
+    async def test_declare_queue_forces_durable(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-args', self.conn, 'topic', bind_publisher=False,
+            exclusive_consumer_queue=True)
+        channel = AsyncMock()
+        self.exchange.exchange_declared = True
+        self.exchange._get_channel = AsyncMock(return_value=channel)
+        conn = self.exchange.connection
+        was_connected = conn._connected
+        conn._connected = True
+        try:
+            await self.exchange.declare_queue('some-queue', durable=False,
+                                              exclusive=False)
+        finally:
+            conn._connected = was_connected
+
+        _, kw = channel.queue_declare.call_args
+        self.assertTrue(kw['durable'])
+        self.assertFalse(kw['exclusive'])
+
+    @async_test
+    async def test_declare_queue_defaults(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-args', self.conn, 'topic', bind_publisher=False,
+            exclusive_consumer_queue=True)
+        channel = AsyncMock()
+        self.exchange.exchange_declared = True
+        self.exchange._get_channel = AsyncMock(return_value=channel)
+        conn = self.exchange.connection
+        was_connected = conn._connected
+        conn._connected = True
+        try:
+            await self.exchange.declare_queue('some-queue')
+        finally:
+            conn._connected = was_connected
+
+        _, kw = channel.queue_declare.call_args
+        self.assertTrue(kw['exclusive'])
+        self.assertTrue(kw['auto_delete'])
+        self.assertFalse(kw['durable'])
+
+    @async_test
+    async def test_declare_queue_connects(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-args', self.conn, 'topic', bind_publisher=False,
+            exclusive_consumer_queue=True)
+        channel = AsyncMock()
+        self.exchange._get_channel = AsyncMock(return_value=channel)
+        conn = self.exchange.connection
+        was_connected = conn._connected
+        conn._connected = False
+        conn.connect = AsyncMock()
+        connect = conn.connect
+        try:
+            await self.exchange.declare_queue('some-queue')
+        finally:
+            conn._connected = was_connected
+            del conn.connect
+
+        self.assertTrue(connect.called)
+        self.assertTrue(channel.exchange_declare.called)
+
+    @async_test
+    async def test_consume_queue(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-consume-queue', self.conn, 'topic',
+            bind_publisher=False, exclusive_consumer_queue=True)
+        queue_name = 'test-consume-queue'
+        await self.exchange.declare_queue(queue_name, exclusive=False,
+                                          auto_delete=False)
+        try:
+            channel = await self.exchange.connection.protocol.channel()
+            await channel.queue_bind(queue_name=queue_name,
+                                     exchange_name=self.exchange.name,
+                                     routing_key='repo.1.#')
+            await channel.close()
+            await self.exchange.publish({'event_type': 'build_started'},
+                                        routing_key='repo.1.build_started')
+
+            consumer = await self.exchange.consume_queue(queue_name,
+                                                         timeout=100)
+            async with consumer:
+                msg = await consumer.fetch_message()
+                await msg.acknowledge()
+                self.assertEqual(msg.body['event_type'], 'build_started')
+        finally:
+            await self.exchange.queue_delete(queue_name)
+
+    @async_test
+    async def test_consume_queue_does_not_declare(self):
+        type(self).exchange = exchange.Exchange(
+            'test-exc-consume-queue', self.conn, 'topic',
+            bind_publisher=False, exclusive_consumer_queue=True)
+        channel = AsyncMock()
+        self.exchange._get_channel = AsyncMock(return_value=channel)
+
+        await self.exchange.consume_queue('some-queue')
+
+        self.assertFalse(channel.queue_declare.called)
+        self.assertFalse(channel.queue_bind.called)
+        self.assertTrue(channel.basic_consume.called)
+
+    @async_test
     async def test_sequencial_messages(self):
         type(self).exchange = exchange.Exchange('test-exc', self.conn,
                                                 'direct', bind_publisher=True)

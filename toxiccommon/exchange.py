@@ -194,20 +194,65 @@ class Exchange(LoggerMixin):
         finally:
             await channel.close()
 
-    async def _declare_queue(self, queue_name, channel):
+    async def declare_queue(self, queue_name, durable=None, exclusive=None,
+                            auto_delete=None, arguments=None):
+        """Declares a queue in the exchange, without binding it.
 
-        if not self.durable and not self.exclusive_consumer_queue:
+        The defaults come from ``exclusive_consumer_queue``. A queue
+        declared by one process and consumed by another one passes
+        ``exclusive=False``.
+
+        :param queue_name: The name of the queue.
+        :param durable: The queue survives a broker restart.
+        :param exclusive: The queue dies with the connection that declared
+          it.
+        :param auto_delete: The queue dies with its last consumer.
+        :param arguments: Extra arguments, like ``x-expires``.
+        """
+
+        if not self.connection._connected:
+            await self.connection.connect()
+
+        channel = await self._get_channel()
+        try:
+            if not self.exchange_declared:
+                self.exchange_declared = await channel.exchange_declare(
+                    self.name, self.exchange_type, durable=self.durable)
+            await self._declare_queue(queue_name, channel, durable=durable,
+                                      exclusive=exclusive,
+                                      auto_delete=auto_delete,
+                                      arguments=arguments)
+        finally:
+            await channel.close()
+
+        return self.queue_info
+
+    async def _declare_queue(self, queue_name, channel, durable=None,
+                             exclusive=None, auto_delete=None,
+                             arguments=None):
+
+        if exclusive is None:
+            exclusive = self.exclusive_consumer_queue
+
+        if auto_delete is None:
+            auto_delete = exclusive
+
+        if durable is None:
+            durable = not exclusive
+
+        # RabbitMQ 4.x refuses non-durable queues that are not exclusive
+        if not durable and not exclusive:
             msg = ('Queue {} is non-durable and non-exclusive. RabbitMQ 4.x '
                    'does not allow this. Forcing durable queue.'.format(
                        queue_name))
             self.log(msg, level='warning')
+            durable = True
 
-        durable = not self.exclusive_consumer_queue
         self.queue_info = await channel.queue_declare(
-            queue_name, durable=durable,
-            exclusive=self.exclusive_consumer_queue,
-            auto_delete=self.exclusive_consumer_queue)
+            queue_name, durable=durable, exclusive=exclusive,
+            auto_delete=auto_delete, arguments=arguments)
         self._declared_queues.add(queue_name)
+        return self.queue_info
 
     def is_declared(self, queue_name=None):
         return queue_name in self._declared_queues
@@ -313,6 +358,27 @@ class Exchange(LoggerMixin):
         consumer = await channel.basic_consume(queue_name=queue_name,
                                                no_ack=no_ack,
                                                wait_message=wait_message,
+                                               timeout=timeout)
+        # help on tests
+        consumer.queue_name = queue_name
+        return consumer
+
+    async def consume_queue(self, queue_name, timeout=0, no_ack=False):
+        """Consumes a queue that is already declared, without binding it.
+
+        Use it when another process declared the queue, like the ui
+        streams. The channel is closed when the consumer exits.
+
+        :param queue_name: The name of the queue to consume.
+        :param timeout: Timeout for waiting messages.
+        :param no_ack: Indicates if we should send a ack response to the
+          server. The ack must be sent by the consumer.
+        """
+
+        channel = await self._get_channel()
+        consumer = await channel.basic_consume(queue_name=queue_name,
+                                               no_ack=no_ack,
+                                               wait_message=True,
                                                timeout=timeout)
         # help on tests
         consumer.queue_name = queue_name

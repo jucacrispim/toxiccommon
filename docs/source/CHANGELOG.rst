@@ -1,6 +1,14 @@
 Changelog
 =========
 
+* v0.13.0
+
+  - Add ``Exchange.declare_queue`` to declare a queue with durability,
+    exclusivity, auto delete and extra arguments. The defaults keep the
+    behavior of ``declare``.
+  - Add ``Exchange.consume_queue`` to consume a queue that was declared by
+    another process. It does not declare nor bind the queue.
+
 * v0.12.1
 
   - Fix handling of external request code updates requests
