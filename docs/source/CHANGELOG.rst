@@ -1,6 +1,12 @@
 Changelog
 =========
 
+* v0.14.0
+
+  - ``HoleClient.connect2stream`` returns the master's answer. The master
+    can now reply with the queues of a stream instead of keeping the
+    connection open.
+
 * v0.13.0
 
   - Add ``Exchange.declare_queue`` to declare a queue with durability,

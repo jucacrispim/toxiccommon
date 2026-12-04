@@ -76,6 +76,15 @@ class HoleClientTest(TestCase):
 
     @patch.object(HoleClient, 'request2server', AsyncMock())
     @async_test
+    async def test_connect2stream_returns_stream_info(self):
+        stream_info = {'exchange': 'some-exchange', 'queue': 'some-queue'}
+        self.client.request2server = AsyncMock(return_value=stream_info)
+
+        returned = await self.client.connect2stream({'event_types': []})
+        self.assertEqual(returned, stream_info)
+
+    @patch.object(HoleClient, 'request2server', AsyncMock())
+    @async_test
     async def test_getattr(self):
         await self.client.test()
 

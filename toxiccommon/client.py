@@ -74,13 +74,19 @@ class HoleClient(BaseToxicClient, LoggerMixin):
         return response['body'][action]
 
     async def connect2stream(self, body):
-        """Connects the client to the master's hole stream."""
+        """Asks the master for a stream and returns its info.
+
+        :param body: The body of the request, with ``event_types``.
+
+        The master may answer with the queues to connect to instead of
+        keeping the hole connection open. The caller checks the keys it got.
+        """
 
         action = 'stream'
         user_body = {'user_id': str(self.requester.id)}
         body.update(user_body)
 
-        await self.request2server(action, body)
+        return await self.request2server(action, body)
 
     async def get_response(self):
         response = await self.read()
